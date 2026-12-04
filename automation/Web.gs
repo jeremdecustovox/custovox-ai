@@ -14,6 +14,7 @@ function doPost(e) {
     if (p.app === 'custovox-lead') return handleLead_(p);
     if (p.app === 'custovox-contact') return handleContact_(p);
     if (p.app === 'custovox-sample-report') return handleSampleReport_(p);
+    if (p.app === 'custovox-consent') return handleConsent_(p);
     return ContentService.createTextOutput('ignored');
   } catch (err) {
     return ContentService.createTextOutput('error');
@@ -64,6 +65,8 @@ function weeklyLeadsDigest() {
     '',
     'Messages de contact : ' + weekContacts.length + ' cette semaine · ' + toAnswer + ' encore marqués « to answer »',
   ], weekContacts.map(r => '  - ' + r[1] + ' (' + r[2] + ')' + (r[3] ? ' · ' + r[3] : '')), [
+    '',
+  ], consentLines_(since), [
     '',
     'Base de données : ' + SpreadsheetApp.getActiveSpreadsheet().getUrl()
   ]).join('\n');

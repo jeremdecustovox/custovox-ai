@@ -6,12 +6,32 @@
  * - Adds "Privacy policy" and "Cookie settings" links to the page footer.
  * Audience measurement goes through Google Tag Manager (GTM_ID): the GA4 tag is configured
  * inside the GTM container. GTM is loaded only after consent; empty IDs = no banner.
+ * - Anonymous counter (COUNT_URL): one event per page view with the consent state, and one when
+ *   the banner is answered. No cookie, no identifier, nothing stored: date, state, language,
+ *   page path and utm_source only (Apps Script "CustoVox Leads", sheet "Consentement").
  */
 (function () {
   var GTM_ID = 'GTM-NWDPP27H';              // Google Tag Manager container (contains the GA4 tag)
   var GA_ID = '';                            // optional direct GA4 ID, only if GTM is not used
   var KEY = 'cvx-consent';
   var MAX_AGE = 182 * 24 * 3600 * 1000;      // 6 months
+  var COUNT_URL = 'https://script.google.com/macros/s/AKfycbwAYPNYdwp1P65VED_ZgfWPXB5YejAx4fkJYsXK7nDB6HIm514m4hBiglFx53ivyUZJ/exec';
+
+  function count(event, state) {
+    if (!COUNT_URL || !window.fetch || /^(localhost|127\.)/.test(location.hostname)) return;
+    var utm = (location.search.match(/[?&]utm_source=([^&#]*)/) || [])[1] || '';
+    try {
+      fetch(COUNT_URL, {
+        method: 'POST', mode: 'no-cors', keepalive: true, credentials: 'omit',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          app: 'custovox-consent', event: event, state: state,
+          language: (document.documentElement.lang || '').slice(0, 5),
+          page: location.pathname.slice(0, 120), utm: decodeURIComponent(utm).slice(0, 40)
+        })
+      }).catch(function () {});
+    } catch (e) {}
+  }
 
   var fr = (document.documentElement.lang || '').toLowerCase().indexOf('fr') === 0;
   var T = fr ? {
@@ -110,6 +130,7 @@
 
   function choose(choice) {
     var before = read();
+    if (before === null) count('choice', choice);   // first answer only, not later changes
     save(choice);
     hideBanner();
     if (choice === 'granted') loadAnalytics();
@@ -137,6 +158,7 @@
     if (!GTM_ID && !GA_ID) return;
     var gpc = navigator.globalPrivacyControl === true;
     var choice = read();
+    count('view', gpc && choice !== 'granted' ? 'gpc' : (choice || 'none'));
     if (gpc && choice !== 'granted') return;   // GPC = refusal, no banner
     if (choice === 'granted') loadAnalytics();
     else if (choice === null) showBanner();
