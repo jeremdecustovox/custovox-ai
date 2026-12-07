@@ -18,16 +18,23 @@
 const SAMPLE_SHEET = 'Exemples de rapport';
 const SAMPLE_HEADERS = ['date', 'email', 'first name', 'sector', 'language', 'utm source', 'page',
   'consent', 'consent date', 'news', 'status', 'unsubscribe id'];
-const SAMPLE_DAILY_CAP = 50;   // anti-abuse: at most 50 automatic emails per day
+const SAMPLE_DAILY_CAP = 10;   // anti-abuse: at most 10 automatic emails per day
+
+/** First name shown in the email: letters, spaces, hyphens, apostrophes only, 30 max; otherwise none.
+ *  Stops anyone from slipping their own text or links into an email sent from CustoVox. */
+function safeFirstName_(v) {
+  const s = oneLine_(v).normalize('NFC');
+  return /^\p{L}[\p{L}' \-]{0,29}$/u.test(s) ? s : '';
+}
 const SAMPLE_LINKS = { en: 'https://custovox.ai/sample-report', fr: 'https://custovox.ai/fr/exemple-de-rapport' };
 
 function handleSampleReport_(p) {
   const email = String(p.email || '').trim().toLowerCase().slice(0, 200);
   // "website" is a hidden field: only bots fill it in. Consent box is required.
-  if (p.website || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || p.consent !== true) {
+  if (p.website || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || p.consent !== true || isDisposable_(email)) {
     return ContentService.createTextOutput('ignored');
   }
-  const clean = (v, n) => String(v || '').replace(/^[=+\-@]/, "'").slice(0, n || 100);  // no formulas in the sheet
+  const clean = (v, n) => oneLine_(v).replace(/^[=+\-@]/, "'").slice(0, n || 100);  // one line, no formulas in the sheet
   const lang = p.lang === 'fr' ? 'fr' : 'en';
   const sheet = sampleSheet_();
   const rows = sheet.getLastRow() > 1 ? sheet.getRange(2, 1, sheet.getLastRow() - 1, SAMPLE_HEADERS.length).getValues() : [];
@@ -36,7 +43,7 @@ function handleSampleReport_(p) {
   const unsubscribed = rows.some(r => r[1] === email && r[10] === 'unsubscribed');
   const now = new Date();
   const id = Utilities.getUuid();
-  const row = [now, email, clean(p.first_name, 60), clean(p.sector), lang, clean(p.utm_source, 40), clean(p.page),
+  const row = [now, email, safeFirstName_(p.first_name), clean(p.sector), lang, clean(p.utm_source, 40), clean(p.page),
     'yes', now, p.news === true ? 'yes' : 'no', '', id];
 
   let status;

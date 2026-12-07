@@ -16,10 +16,10 @@ const LEAD_HEADERS = ['date', 'email', 'industry', 'conversations / month', 'lan
 function handleLead_(p) {
   const email = String(p.email || '').trim().toLowerCase().slice(0, 200);
   // "website" is a hidden field: only bots fill it in.
-  if (p.website || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || p.consent !== true) {
+  if (p.website || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || p.consent !== true || isDisposable_(email)) {
     return ContentService.createTextOutput('ignored');
   }
-  const clean = v => String(v || '').replace(/^[=+\-@]/, "'").slice(0, 100);  // no formulas in the sheet
+  const clean = v => oneLine_(v).replace(/^[=+\-@]/, "'").slice(0, 100);  // one line, no formulas in the sheet
   const sheet = leadsSheet_();
   const existing = sheet.getRange(2, 2, Math.max(sheet.getLastRow() - 1, 1), 1).getValues()
     .some(r => r[0] === email);
@@ -77,17 +77,18 @@ const CONTACT_HEADERS = ['date', 'name', 'email', 'company', 'message', 'languag
 
 function handleContact_(p) {
   const email = String(p.email || '').trim().toLowerCase().slice(0, 200);
-  const name = String(p.name || '').trim();
+  const name = oneLine_(p.name);   // single line: no hidden "Bcc:" / "Cc:" lines
   const message = String(p.message || '').trim();
-  if (p.website || !name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (p.website || !name || !message || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || isDisposable_(email)) {
     return ContentService.createTextOutput('ignored');
   }
   const clean = (v, max) => String(v || '').trim().replace(/^[=+\-@]/, "'").slice(0, max);
-  const row = [new Date(), clean(name, 100), email, clean(p.company, 100), clean(message, 5000),
-    clean(p.lang, 10), clean(p.page, 100), 'to answer'];
+  const row = [new Date(), clean(name, 100), email, clean(oneLine_(p.company), 100), clean(message, 5000),
+    clean(oneLine_(p.lang), 10), clean(oneLine_(p.page), 100), 'to answer'];
   contactsSheet_().appendRow(row);
 
-  MailApp.sendEmail(NOTIFY_LEADS_TO, '✉️ Nouveau message de contact : ' + row[1], [
+  // Fixed subject: nothing typed by the visitor goes into the email headers.
+  MailApp.sendEmail(NOTIFY_LEADS_TO, '✉️ Nouveau message de contact (custovox.ai)', [
     'Nouveau message via le formulaire de contact de custovox.ai :',
     '',
     'Nom : ' + row[1],

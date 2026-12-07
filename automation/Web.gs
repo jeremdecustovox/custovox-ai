@@ -21,6 +21,25 @@ function doPost(e) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Form safety helpers, shared by Leads.gs and SampleReport.gs (same global scope).
+// ---------------------------------------------------------------------------
+
+/** One line of plain text: no line breaks or control characters (blocks header tricks). */
+function oneLine_(v) {
+  return String(v || '').replace(/[\u0000-\u001f\u007f\u0085\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Throwaway inbox domains: requests from them are ignored. Extend the list as needed. */
+const DISPOSABLE_DOMAINS = ['euploading.com', 'mailinator.com', 'yopmail.com', 'yopmail.fr', 'guerrillamail.com',
+  'sharklasers.com', '10minutemail.com', 'temp-mail.org', 'trashmail.com', 'maildrop.cc', 'dispostable.com',
+  'getnada.com'];
+
+function isDisposable_(email) {
+  const domain = String(email).split('@').pop();
+  return DISPOSABLE_DOMAINS.some(d => domain === d || domain.endsWith('.' + d));
+}
+
 /** Unsubscribe links of the sample-report emails (SampleReport.gs). */
 function doGet(e) {
   return handleUnsubscribe_(String((e && e.parameter && e.parameter.unsub) || ''));
